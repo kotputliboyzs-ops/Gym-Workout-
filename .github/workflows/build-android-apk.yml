@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build FITPRO Android APK
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build IronWeek Debug APK
+    name: Build FITPRO Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -30,8 +30,14 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure pre-installed Android SDK (skip legacy tools package)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          SDKMANAGER="$(ls -1 "${SDK_ROOT}"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n1)"
+          yes | "${SDKMANAGER}" --licenses >/dev/null || true
+          "${SDKMANAGER}" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Install project dependencies
         run: npm install --legacy-peer-deps
@@ -39,23 +45,21 @@ jobs:
       - name: Build web app (dist)
         run: npm run build
 
-      - name: Install Capacitor (CI only)
-        run: npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+      - name: Install Capacitor 7 (CI only)
+        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 
       - name: Create Capacitor config
         run: |
-          if [ ! -f capacitor.config.json ]; then
-            cat > capacitor.config.json <<'EOF'
+          cat > capacitor.config.json <<'EOF'
           {
-            "appId": "com.vikashghanghal.ironweek",
-            "appName": "IronWeek",
+            "appId": "com.vikashghanghal.fitpro",
+            "appName": "FITPRO",
             "webDir": "dist",
             "server": {
               "androidScheme": "https"
             }
           }
           EOF
-          fi
 
       - name: Add and sync Android project
         run: |
@@ -64,10 +68,13 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Copy app launcher icon into Android mipmaps (if available)
+      - name: Copy FITPRO launcher icon into Android mipmaps
         run: |
           if [ -f public/pwa-512x512.png ]; then
             for dir in android/app/src/main/res/mipmap-*; do
+              case "$dir" in
+                *anydpi*) continue ;;
+              esac
               if [ -d "$dir" ]; then
                 cp public/pwa-512x512.png "$dir/ic_launcher.png"
                 cp public/pwa-512x512.png "$dir/ic_launcher_round.png"
@@ -76,16 +83,68 @@ jobs:
             done
           fi
 
-      - name: Make gradlew executable and build Debug APK
+      - name: Build Release APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
-      - name: Upload IronWeek APK artifact
+      - name: Zipalign and sign FITPRO Release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          BUILD_TOOLS="${ANDROID_HOME}/build-tools/35.0.0"
+          UNSIGNED_APK="$(ls android/app/build/outputs/apk/release/*.apk | head -n1)"
+          if [ -z "${UNSIGNED_APK}" ]; then
+            echo "Release APK not found!"
+            exit 1
+          fi
+
+          mkdir -p release-out
+          ALIGNED_APK="release-out/FITPRO-aligned.apk"
+          SIGNED_APK="release-out/FITPRO.apk"
+
+          "${BUILD_TOOLS}/zipalign" -f -v -p 4 "${UNSIGNED_APK}" "${ALIGNED_APK}" >/dev/null
+
+          if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${KEYSTORE_PASSWORD}" ] && [ -n "${KEY_ALIAS}" ]; then
+            echo "${KEYSTORE_BASE64}" | base64 -d > release-out/release.keystore
+            PASS="${KEYSTORE_PASSWORD}"
+            ALIAS="${KEY_ALIAS}"
+            KEYPASS="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          else
+            PASS="$(openssl rand -hex 16)"
+            KEYPASS="${PASS}"
+            ALIAS="fitpro"
+            keytool -genkeypair -v \
+              -keystore release-out/release.keystore \
+              -alias "${ALIAS}" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "${PASS}" -keypass "${KEYPASS}" \
+              -dname "CN=FITPRO, OU=Fitness, O=Vikash Ghanghal, L=India, ST=RJ, C=IN"
+          fi
+
+          "${BUILD_TOOLS}/apksigner" sign \
+            --ks release-out/release.keystore \
+            --ks-key-alias "${ALIAS}" \
+            --ks-pass "pass:${PASS}" \
+            --key-pass "pass:${KEYPASS}" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "${SIGNED_APK}" \
+            "${ALIGNED_APK}"
+
+          "${BUILD_TOOLS}/apksigner" verify --print-certs "${SIGNED_APK}"
+          rm -f release-out/release.keystore "${ALIGNED_APK}"
+          ls -lh "${SIGNED_APK}"
+
+      - name: Upload FITPRO Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IronWeek-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: FITPRO-Android-APK
+          path: release-out/FITPRO.apk
           if-no-files-found: error
           retention-days: 30
