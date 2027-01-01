@@ -49,7 +49,10 @@ service cloud.firestore {
     }
 
     function isValidImageKey(key) {
-      return key in ['chest', 'back', 'legs', 'shoulders', 'arms', 'core'];
+      return key in [
+        'chest', 'incline_chest', 'tricep_rope', 'back', 'seated_row',
+        'legs', 'leg_press', 'rdl', 'shoulders', 'lateral_raise', 'arms', 'core'
+      ];
     }
 
     function isValidUserProfile(data, userId) {

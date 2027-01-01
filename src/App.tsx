@@ -1,25 +1,63 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import {
+  Activity,
+  BarChart3,
+  Bell,
+  BookOpen,
   CalendarDays,
   Check,
+  Clock,
   Cloud,
   Dumbbell,
-  History,
+  Flame,
+  HeartPulse,
   Home,
   LogOut,
   Plus,
   RotateCcw,
+  Sparkles,
+  User as UserIcon,
+  Utensils,
+  Zap,
 } from 'lucide-react';
+import { AICoachModal } from './components/AICoachModal';
+import { DietView } from './components/DietView';
 import { ExerciseCard } from './components/ExerciseCard';
 import { ExerciseFormModal } from './components/ExerciseFormModal';
+import { ExerciseGuideModal } from './components/ExerciseGuideModal';
+import { ExercisesLibraryView } from './components/ExercisesLibraryView';
+import { FitnessCalendarView } from './components/FitnessCalendarView';
 import { FullWeekBoard } from './components/FullWeekBoard';
-import { HistoryView } from './components/HistoryView';
 import { HomeView } from './components/HomeView';
+import { LiveWorkoutView } from './components/LiveWorkoutView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { ProfileView } from './components/ProfileView';
+import { ProgressView } from './components/ProgressView';
 import { ResetWeekModal } from './components/ResetWeekModal';
-import { DEFAULT_WEEKLY_EXERCISES } from './lib/defaultPlan';
+import { ThemeSwitcher } from './components/ThemeSwitcher';
+import { useTheme } from './hooks/useTheme';
+import { DEFAULT_WEEKLY_EXERCISES, getTrainerStepLabel } from './lib/defaultPlan';
 import { auth, googleProvider } from './lib/firebase';
+import {
+  buildPPLPresetExercises,
+  computeWorkoutStreak,
+  loadDailyNutrition,
+  loadMeasurements,
+  loadProfile,
+  loadProgressPhotos,
+  loadReminders,
+  loadSessions,
+  loadWeights,
+  saveDailyNutrition,
+  saveMeasurements,
+  saveProfile,
+  saveProgressPhotos,
+  saveReminders,
+  saveSessions,
+  saveWeights,
+  todayIsoDate,
+} from './lib/fitproStore';
 import {
   createCloudExercise,
   deleteCloudExercise,
@@ -36,24 +74,62 @@ import {
   updateCloudExercise,
   upsertCloudWeekLog,
 } from './lib/gymStore';
+import { tr } from './lib/i18n';
 import { getCurrentWeekInfo } from './lib/weekUtils';
+import {
+  DailyNutritionLog,
+  DietPreference,
+  MeasurementEntry,
+  ProgressPhotoItem,
+  ReminderSettings,
+  UserProfile,
+  WeightEntry,
+  WorkoutSessionRecord,
+  WorkoutSubTab,
+} from './types/fitpro';
 import {
   AppTab,
   DAY_META,
   DAY_ORDER,
+  DayIntensity,
   DayKey,
   ExerciseInput,
   ExerciseItem,
+  FitnessLevel,
+  LEVEL_LABELS,
   WeeklyLogRecord,
 } from './types/gym';
 
+const INTENSITY_TEXT_CLASS: Record<DayIntensity, string> = {
+  hardest: 'text-rose-400',
+  hard: 'text-amber-400',
+  moderate: 'text-sky-400',
+  easy: 'text-accent',
+};
+
+const LEVELS: FitnessLevel[] = ['beginner', 'intermediate', 'pro'];
+
 export default function App() {
+  const { theme, setTheme } = useTheme();
   const [weekInfo, setWeekInfo] = useState(() => getCurrentWeekInfo());
   const [activeTab, setActiveTab] = useState<AppTab>('home');
+  const [workoutSubTab, setWorkoutSubTab] = useState<WorkoutSubTab>('planner');
   const [selectedDay, setSelectedDay] = useState<DayKey>(() => getCurrentWeekInfo().todayDayKey);
   const dayDetailRef = useRef<HTMLElement | null>(null);
 
-  // Auth & cloud state
+  // FITPRO Persistent Client State
+  const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
+  const [sessions, setSessions] = useState<WorkoutSessionRecord[]>(() => loadSessions());
+  const [weights, setWeights] = useState<WeightEntry[]>(() => loadWeights());
+  const [measurements, setMeasurements] = useState<MeasurementEntry[]>(() => loadMeasurements());
+  const [photos, setPhotos] = useState<ProgressPhotoItem[]>(() => loadProgressPhotos());
+  const [nutrition, setNutrition] = useState<DailyNutritionLog>(() =>
+    loadDailyNutrition(todayIsoDate(), loadProfile().dietPreference)
+  );
+  const [reminders, setReminders] = useState<ReminderSettings>(() => loadReminders());
+  const [reminderBanner, setReminderBanner] = useState<string | null>(null);
+
+  // Firebase Auth & Cloud State
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [cloudLoading, setCloudLoading] = useState(false);
@@ -63,50 +139,73 @@ export default function App() {
   const [syncBusy, setSyncBusy] = useState(false);
   const [authError, setAuthError] = useState('');
 
-  // Workout data
+  // Workout Plan State
   const [exercises, setExercises] = useState<ExerciseItem[]>(() => loadLocalExercises());
   const [weekLogs, setWeekLogs] = useState<Record<string, WeeklyLogRecord>>(() =>
     loadLocalWeekLogs()
   );
 
-  // Modals & toast
+  // Modals & Toast
   const [formOpen, setFormOpen] = useState(false);
   const [formDay, setFormDay] = useState<DayKey>(weekInfo.todayDayKey);
   const [editingExercise, setEditingExercise] = useState<ExerciseItem | null>(null);
+  const [guideExercise, setGuideExercise] = useState<ExerciseItem | null>(null);
+  const [coachOpen, setCoachOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-  };
+  const showToast = (msg: string) => setToast(msg);
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 2400);
+    const t = window.setTimeout(() => setToast(null), 2600);
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Automatic Monday-to-Sunday weekly refresh watcher
+  // Persist FITPRO data locally
+  useEffect(() => saveProfile(profile), [profile]);
+  useEffect(() => saveSessions(sessions), [sessions]);
+  useEffect(() => saveWeights(weights), [weights]);
+  useEffect(() => saveMeasurements(measurements), [measurements]);
+  useEffect(() => saveProgressPhotos(photos), [photos]);
+  useEffect(() => saveDailyNutrition(nutrition), [nutrition]);
+  useEffect(() => saveReminders(reminders), [reminders]);
+
+  // Automatic Monday rollover check + Workout Reminder checker
   useEffect(() => {
-    const checkRollover = () => {
+    const check = () => {
       const next = getCurrentWeekInfo();
       setWeekInfo((prev) => {
         if (prev.weekKey !== next.weekKey) {
           setSelectedDay(next.todayDayKey);
-          showToast(`Naya hafta shuru (${next.weekKey}) — ticks refresh ho gayi!`);
+          showToast(`New week started (${next.weekKey})!`);
           return next;
         }
         return prev;
       });
+
+      if (reminders.enabled && reminders.time) {
+        const now = new Date();
+        const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const today = todayIsoDate();
+        if (hhmm >= reminders.time && reminders.lastShownDateIso !== today) {
+          setReminderBanner(reminders.label);
+          setReminders((prev) => ({ ...prev, lastShownDateIso: today }));
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try {
+              new Notification('FITPRO Workout Reminder', { body: reminders.label });
+            } catch {
+              // ignore notification block
+            }
+          }
+        }
+      }
     };
 
-    const interval = window.setInterval(checkRollover, 60_000);
-    window.addEventListener('focus', checkRollover);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener('focus', checkRollover);
-    };
-  }, []);
+    check();
+    const interval = window.setInterval(check, 60_000);
+    return () => window.clearInterval(interval);
+  }, [reminders.enabled, reminders.time, reminders.lastShownDateIso, reminders.label]);
 
   // Firebase Auth listener
   useEffect(() => {
@@ -126,14 +225,12 @@ export default function App() {
 
       setCloudLoading(true);
       try {
-        await ensureUserProfile(nextUser.uid, nextUser.displayName || 'Gym Athlete');
+        await ensureUserProfile(nextUser.uid, nextUser.displayName || profile.name);
         const [cloudExercises, cloudLogs] = await Promise.all([
           fetchUserExercises(nextUser.uid),
           fetchUserWeekLogs(nextUser.uid),
         ]);
-
         setCloudWeekKeys(new Set(Object.keys(cloudLogs)));
-
         if (cloudExercises.length > 0) {
           setExercises(cloudExercises);
           setWeekLogs(cloudLogs);
@@ -142,54 +239,39 @@ export default function App() {
         } else {
           setNeedsCloudSync(true);
           setCloudReady(false);
-          if (Object.keys(cloudLogs).length > 0) {
-            setWeekLogs(cloudLogs);
-          }
+          if (Object.keys(cloudLogs).length > 0) setWeekLogs(cloudLogs);
         }
       } catch (err) {
-        console.error('Failed to sync from cloud:', err);
-        setAuthError('Cloud storage se connect nahi ho paya. Local plan dikha raha hai.');
+        console.error('Cloud sync failed:', err);
+        setAuthError('Cloud sync unavailable — using offline saved plan.');
         setCloudReady(false);
       } finally {
         setCloudLoading(false);
       }
     });
-
     return () => unsub();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep guest changes persisted locally
   useEffect(() => {
-    if (!user) {
-      saveLocalExercises(exercises);
-    }
+    if (!user) saveLocalExercises(exercises);
   }, [exercises, user]);
 
   useEffect(() => {
-    if (!user) {
-      saveLocalWeekLogs(weekLogs);
-    }
+    if (!user) saveLocalWeekLogs(weekLogs);
   }, [weekLogs, user]);
 
-  // Derived metrics for current week
+  // Derived metrics
   const currentLog = weekLogs[weekInfo.weekKey];
   const completedIds = currentLog?.completedIds ?? [];
   const completedSet = useMemo(() => new Set(completedIds), [completedIds]);
 
   const exercisesByDay = useMemo(() => {
     const grouped: Record<DayKey, ExerciseItem[]> = {
-      mon: [],
-      tue: [],
-      wed: [],
-      thu: [],
-      fri: [],
-      sat: [],
-      sun: [],
+      mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [],
     };
     exercises.forEach((ex) => {
-      if (grouped[ex.dayOfWeek]) {
-        grouped[ex.dayOfWeek].push(ex);
-      }
+      if (grouped[ex.dayOfWeek]) grouped[ex.dayOfWeek].push(ex);
     });
     DAY_ORDER.forEach((key) => {
       grouped[key].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -201,8 +283,10 @@ export default function App() {
     const result = {} as Record<DayKey, { completed: number; total: number }>;
     DAY_ORDER.forEach((key) => {
       const list = exercisesByDay[key];
-      const done = list.filter((ex) => completedSet.has(ex.id)).length;
-      result[key] = { completed: done, total: list.length };
+      result[key] = {
+        completed: list.filter((ex) => completedSet.has(ex.id)).length,
+        total: list.length,
+      };
     });
     return result;
   }, [exercisesByDay, completedSet]);
@@ -220,8 +304,19 @@ export default function App() {
     [exercises, completedSet]
   );
   const weekPct = weekTotal > 0 ? Math.round((weekCompleted / weekTotal) * 100) : 0;
+  const streak = useMemo(
+    () => computeWorkoutStreak(sessions, weekCompleted),
+    [sessions, weekCompleted]
+  );
 
-  // Tap a day on the full week board -> highlight blue & smoothly show its exercises
+  // Navigation helpers
+  const handleOpenWorkout = (subTab: WorkoutSubTab, day?: DayKey) => {
+    setActiveTab('workout');
+    setWorkoutSubTab(subTab);
+    if (day) setSelectedDay(day);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSelectDay = (day: DayKey) => {
     setSelectedDay(day);
     window.requestAnimationFrame(() => {
@@ -229,28 +324,21 @@ export default function App() {
     });
   };
 
-  const handleOpenWeek = (day?: DayKey) => {
-    setActiveTab('week');
-    if (day) {
-      setSelectedDay(day);
-      window.setTimeout(() => {
-        dayDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 60);
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+  const handleLevelChange = (next: FitnessLevel) => {
+    setProfile((prev) => ({ ...prev, experience: next }));
+    showToast(`${LEVEL_LABELS[next]} sets & reps active`);
   };
 
-  // Handlers
+  // Auth handlers
   const handleSignIn = async () => {
     setAuthError('');
     try {
       await signInWithPopup(auth, googleProvider);
-      showToast('Google se sign in ho gaya');
+      showToast('Signed in with Google');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in cancelled.';
+      const msg = err instanceof Error ? err.message : '';
       if (!msg.includes('popup-closed')) {
-        setAuthError('Google sign-in poora nahi ho saka. Dobara try karein.');
+        setAuthError('Google sign-in could not complete.');
       }
     }
   };
@@ -260,60 +348,48 @@ export default function App() {
       await signOut(auth);
       showToast('Signed out');
     } catch {
-      setAuthError('Sign out nahi ho paya.');
+      setAuthError('Could not sign out.');
     }
   };
 
   const handleSyncLocalPlanToCloud = async () => {
     if (!user || syncBusy) return;
     setSyncBusy(true);
-    setAuthError('');
     try {
       const starterList = exercises.length > 0 ? exercises : DEFAULT_WEEKLY_EXERCISES;
-      await savePlanToCloud(
-        user.uid,
-        user.displayName || 'Gym Athlete',
-        starterList,
-        weekInfo,
-        completedIds
-      );
+      await savePlanToCloud(user.uid, user.displayName || profile.name, starterList, weekInfo, completedIds);
       setCloudReady(true);
       setNeedsCloudSync(false);
       setCloudWeekKeys((prev) => new Set(prev).add(weekInfo.weekKey));
-      showToast('Plan aapke account par save ho gaya!');
-    } catch (err) {
-      console.error('Sync plan failed:', err);
-      setAuthError('Plan cloud par save nahi ho paya.');
+      showToast('Weekly plan synced to Cloud!');
+    } catch {
+      setAuthError('Could not sync plan to cloud.');
     } finally {
       setSyncBusy(false);
     }
   };
 
+  // Completion & CRUD
   const persistWeekCompleted = async (nextCompletedIds: string[], totalPlanned: number) => {
-    const nextRecord: WeeklyLogRecord = {
-      weekKey: weekInfo.weekKey,
-      weekStart: weekInfo.weekStart,
-      weekEnd: weekInfo.weekEnd,
-      completedIds: nextCompletedIds,
-      totalPlanned,
-      updatedAtIso: new Date().toISOString(),
-    };
-
     setWeekLogs((prev) => ({
       ...prev,
-      [weekInfo.weekKey]: nextRecord,
+      [weekInfo.weekKey]: {
+        weekKey: weekInfo.weekKey,
+        weekStart: weekInfo.weekStart,
+        weekEnd: weekInfo.weekEnd,
+        completedIds: nextCompletedIds,
+        totalPlanned,
+        updatedAtIso: new Date().toISOString(),
+      },
     }));
 
     if (user && cloudReady) {
       const existsInCloud = cloudWeekKeys.has(weekInfo.weekKey);
       try {
         await upsertCloudWeekLog(user.uid, weekInfo, nextCompletedIds, totalPlanned, existsInCloud);
-        if (!existsInCloud) {
-          setCloudWeekKeys((prev) => new Set(prev).add(weekInfo.weekKey));
-        }
-      } catch (err) {
-        console.error('Failed to persist tick:', err);
-        setAuthError('Tick screen par save hai, cloud sync fail hua.');
+        if (!existsInCloud) setCloudWeekKeys((prev) => new Set(prev).add(weekInfo.weekKey));
+      } catch {
+        setAuthError('Saved offline — cloud sync pending.');
       }
     }
   };
@@ -323,142 +399,124 @@ export default function App() {
     const nextIds = exists
       ? completedIds.filter((id) => id !== exerciseId)
       : [...completedIds, exerciseId].slice(0, 100);
-
     await persistWeekCompleted(nextIds, exercises.length);
-    if (!exists) {
-      const ex = exercises.find((item) => item.id === exerciseId);
-      if (ex) {
-        showToast(`${ex.name} done — blue tick!`);
-      }
-    }
   };
 
   const handleToggleAllForSelectedDay = async () => {
-    if (selectedDayExercises.length === 0) return;
     const dayIds = new Set(selectedDayExercises.map((ex) => ex.id));
     const nextIds = isSelectedDayComplete
       ? completedIds.filter((id) => !dayIds.has(id))
       : Array.from(new Set([...completedIds, ...Array.from(dayIds)])).slice(0, 100);
-
     await persistWeekCompleted(nextIds, exercises.length);
-    showToast(
-      isSelectedDayComplete
-        ? `${selectedDayMeta.fullLabel} ticks hata di`
-        : `${selectedDayMeta.fullLabel} poora done — blue!`
-    );
+    showToast(isSelectedDayComplete ? 'Day reset' : `${selectedDayMeta.fullLabel} completed!`);
   };
 
   const handleResetCurrentWeek = async () => {
     await persistWeekCompleted([], exercises.length);
-    showToast('Is hafte ki sabhi ticks refresh ho gayi!');
-  };
-
-  const handleOpenAddModal = (day: DayKey) => {
-    setEditingExercise(null);
-    setFormDay(day);
-    setFormOpen(true);
-  };
-
-  const handleOpenEditModal = (ex: ExerciseItem) => {
-    setEditingExercise(ex);
-    setFormDay(ex.dayOfWeek);
-    setFormOpen(true);
+    showToast('Weekly checklist refreshed');
   };
 
   const handleSaveExercise = async (input: ExerciseInput, editingId?: string) => {
     const clean = sanitizeExerciseInput(input);
-
     if (editingId) {
       const existing = exercises.find((e) => e.id === editingId);
       const sortOrder = existing?.sortOrder ?? 0;
-      const updatedItem: ExerciseItem = {
-        id: editingId,
-        ...clean,
-        sortOrder,
-      };
-      setExercises((prev) => prev.map((e) => (e.id === editingId ? updatedItem : e)));
+      setExercises((prev) =>
+        prev.map((e) => (e.id === editingId ? { id: editingId, ...clean, sortOrder } : e))
+      );
       if (user && cloudReady) {
         try {
           await updateCloudExercise(user.uid, editingId, clean, sortOrder);
-        } catch (err) {
-          console.error('Failed to update exercise:', err);
-          setAuthError('Exercise cloud par update nahi hui.');
+        } catch {
+          setAuthError('Updated locally — cloud update failed.');
         }
       }
-      showToast('Exercise update ho gayi');
+      showToast('Exercise updated');
       return;
     }
 
     const dayList = exercises.filter((e) => e.dayOfWeek === clean.dayOfWeek);
-    const nextSort =
-      dayList.length > 0 ? Math.max(...dayList.map((e) => e.sortOrder)) + 1 : 1;
+    const nextSort = dayList.length > 0 ? Math.max(...dayList.map((e) => e.sortOrder)) + 1 : 1;
     const newId = generateSafeExerciseId();
-    const newItem: ExerciseItem = {
-      id: newId,
-      ...clean,
-      sortOrder: nextSort,
-    };
-
-    const nextExercises = [...exercises, newItem];
-    setExercises(nextExercises);
+    setExercises((prev) => [...prev, { id: newId, ...clean, sortOrder: nextSort }]);
     setSelectedDay(clean.dayOfWeek);
-    setActiveTab('week');
-
     if (user && cloudReady) {
       try {
         await createCloudExercise(user.uid, newId, clean, nextSort);
-      } catch (err) {
-        console.error('Failed to create exercise:', err);
-        setAuthError('Nayi exercise cloud par save nahi hui.');
+      } catch {
+        setAuthError('Added locally — cloud save failed.');
       }
     }
-    showToast(`${DAY_META[clean.dayOfWeek].fullLabel} mein add ho gayi`);
+    showToast(`Added to ${DAY_META[clean.dayOfWeek].fullLabel}`);
   };
 
   const handleDeleteExercise = async (exerciseId: string) => {
-    const target = exercises.find((e) => e.id === exerciseId);
     const nextExercises = exercises.filter((e) => e.id !== exerciseId);
     setExercises(nextExercises);
-
     if (completedSet.has(exerciseId)) {
-      const nextCompleted = completedIds.filter((id) => id !== exerciseId);
-      await persistWeekCompleted(nextCompleted, nextExercises.length);
+      await persistWeekCompleted(completedIds.filter((id) => id !== exerciseId), nextExercises.length);
     }
-
     if (user && cloudReady) {
       try {
         await deleteCloudExercise(user.uid, exerciseId);
-      } catch (err) {
-        console.error('Failed to delete exercise:', err);
-        setAuthError('Exercise cloud se delete nahi hui.');
+      } catch {
+        setAuthError('Deleted locally — cloud delete failed.');
       }
     }
-    if (target) {
-      showToast(`${target.name} hata di`);
-    }
+    showToast('Exercise removed');
   };
 
+  const handleMoveExercise = (day: DayKey, index: number, direction: -1 | 1) => {
+    const list = [...exercisesByDay[day]];
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+    [list[index], list[targetIdx]] = [list[targetIdx], list[index]];
+    const reordered = list.map((item, idx) => ({ ...item, sortOrder: idx + 1 }));
+    const updatedMap = new Map(reordered.map((it) => [it.id, it]));
+    setExercises((prev) => prev.map((ex) => updatedMap.get(ex.id) ?? ex));
+  };
+
+  const handleApplyPreset = (preset: 'trainer' | 'ppl') => {
+    const next = preset === 'ppl' ? buildPPLPresetExercises() : DEFAULT_WEEKLY_EXERCISES;
+    setExercises(next);
+    showToast(preset === 'ppl' ? 'Push / Pull / Legs split loaded!' : 'Hard/Recovery Trainer split loaded!');
+  };
+
+  const handleFinishLiveSession = (record: WorkoutSessionRecord) => {
+    setSessions((prev) => [record, ...prev]);
+    if (record.prsHit.length > 0) {
+      showToast(`Workout saved! New PR: ${record.prsHit[0]}`);
+    } else {
+      showToast(`Workout saved (${record.completedSets} sets)!`);
+    }
+    setActiveTab('progress');
+  };
+
+  const navItems: Array<{ id: AppTab; label: string; icon: typeof Home }> = [
+    { id: 'home', label: tr(profile.language, 'navHome'), icon: Home },
+    { id: 'exercises', label: tr(profile.language, 'navExercises'), icon: BookOpen },
+    { id: 'workout', label: tr(profile.language, 'navWorkout'), icon: Dumbbell },
+    { id: 'progress', label: tr(profile.language, 'navProgress'), icon: BarChart3 },
+    { id: 'profile', label: tr(profile.language, 'navProfile'), icon: UserIcon },
+  ];
+
   return (
-    <div className="min-h-screen text-[#0F172A] pb-24 md:pb-14">
-      {/* Frosted Glass Header — clean 3-zone bar */}
+    <div className="min-h-screen text-slate-900 dark:text-slate-100 pb-24 md:pb-14">
+      {/* Top Glass Header */}
       <header className="glass-header sticky top-0 z-30">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 lg:h-16">
-          {/* Zone 1: Brand */}
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-16">
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="font-display text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-2 font-display text-xl font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
-            IronWeek
+            <Zap className="h-5 w-5 text-accent fill-current" />
+            FIT<span className="text-accent">PRO</span>
           </button>
 
-          {/* Zone 2: Clean 3-tab Navigation */}
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7 text-sm font-medium">
-            {[
-              { id: 'home' as AppTab, label: 'Home' },
-              { id: 'week' as AppTab, label: 'This Week' },
-              { id: 'history' as AppTab, label: 'History' },
-            ].map((item) => {
+          {/* Desktop 5-tab Nav */}
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm font-semibold">
+            {navItems.map((item) => {
               const active = activeTab === item.id;
               return (
                 <button
@@ -466,348 +524,401 @@ export default function App() {
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   className={`relative py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active ? 'text-blue-600 font-semibold' : 'text-slate-600 hover:text-slate-900'
+                    active ? 'text-accent' : 'text-slate-600 dark:text-slate-300 hover:text-white'
                   }`}
                 >
                   {item.label}
-                  {active && (
-                    <span className="absolute inset-x-0 -bottom-[19px] h-0.5 bg-blue-600 lg:-bottom-[22px]" />
-                  )}
+                  {active && <span className="accent-bar absolute inset-x-0 -bottom-[19px] h-0.5 rounded-full lg:-bottom-[22px]" />}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: Single Auth Action */}
-          <div className="flex items-center shrink-0">
-            {!authReady ? (
-              <span className="text-xs font-medium text-slate-400 whitespace-nowrap">
-                Loading
-              </span>
-            ) : user ? (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-white bg-white/75 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                Sign Out
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleSignIn}
-                className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm shadow-blue-600/20 hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Cloud className="h-3.5 w-3.5" />
-                Sign In
-              </button>
-            )}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCoachOpen(true)}
+              aria-label="Open AI Coach"
+              className="glass-accent-soft inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-accent border border-accent/40 cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">AI</span>
+            </button>
+            <ThemeSwitcher theme={theme} onSelect={setTheme} />
+            {authReady &&
+              (user ? (
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="glass-surface hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign Out
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  className="glass-accent hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold cursor-pointer"
+                >
+                  <Cloud className="h-3.5 w-3.5" />
+                  Sign In
+                </button>
+              ))}
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 lg:pt-7 space-y-6">
+      <main className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 lg:pt-6 space-y-5">
+        {reminderBanner && (
+          <div className="glass-accent-soft flex items-center justify-between gap-3 rounded-2xl border border-accent px-4 py-3 text-xs font-semibold text-accent">
+            <span className="inline-flex items-center gap-2">
+              <Bell className="h-4 w-4 shrink-0" />
+              {reminderBanner}
+            </span>
+            <button type="button" onClick={() => setReminderBanner(null)} className="underline cursor-pointer">
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {authError && (
-          <div className="flex items-center justify-between gap-4 rounded-2xl border border-red-200 bg-red-50/90 backdrop-blur-md px-4 py-3 text-sm text-red-700">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-red-400/40 bg-red-950/60 px-4 py-3 text-xs text-red-200">
             <span>{authError}</span>
-            <button
-              type="button"
-              onClick={() => setAuthError('')}
-              className="text-xs font-semibold underline cursor-pointer"
-            >
+            <button type="button" onClick={() => setAuthError('')} className="underline cursor-pointer">
               Close
             </button>
           </div>
         )}
 
         {user && needsCloudSync && !cloudLoading && (
-          <section className="glass-blue-soft flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between">
+          <section className="glass-accent-soft flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="font-display text-base font-semibold text-blue-950">
-                Apna weekly plan Google Cloud par save karein
-              </h2>
-              <p className="mt-0.5 text-xs text-blue-900/80">
-                Sign in ke baad har device par aapki blue ticks safe rahengi.
-              </p>
+              <h2 className="font-display text-sm font-bold text-white">Sync weekly plan to Google Cloud</h2>
+              <p className="text-xs text-slate-300">Keep your workout ticks safe across devices.</p>
             </div>
             <button
               type="button"
               onClick={handleSyncLocalPlanToCloud}
               disabled={syncBusy}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+              className="glass-accent inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold cursor-pointer"
             >
               <Cloud className="h-4 w-4" />
-              {syncBusy ? 'Saving...' : 'Sync Plan'}
+              {syncBusy ? 'Syncing...' : 'Sync Now'}
             </button>
           </section>
         )}
 
         {cloudLoading ? (
           <div className="glass-surface rounded-2xl p-12 text-center">
-            <Dumbbell className="mx-auto h-7 w-7 text-blue-600 animate-pulse" />
-            <p className="mt-3 text-sm font-medium text-slate-600">
-              Workout plan load ho raha hai...
-            </p>
+            <Dumbbell className="mx-auto h-7 w-7 text-accent animate-pulse" />
+            <p className="mt-3 text-sm font-medium text-slate-400">Loading FITPRO...</p>
           </div>
         ) : activeTab === 'home' ? (
           <HomeView
+            profile={profile}
             weekInfo={weekInfo}
             todayExercises={exercisesByDay[weekInfo.todayDayKey]}
             completedSet={completedSet}
+            dayCounts={dayCounts}
             weekCompleted={weekCompleted}
             weekTotal={weekTotal}
+            streak={streak}
+            nutrition={nutrition}
+            level={profile.experience}
+            onLevelChange={handleLevelChange}
+            onOpenGuide={setGuideExercise}
             onToggleExercise={handleToggleExercise}
-            onEditExercise={handleOpenEditModal}
+            onEditExercise={(ex) => {
+              setEditingExercise(ex);
+              setFormDay(ex.dayOfWeek);
+              setFormOpen(true);
+            }}
             onDeleteExercise={handleDeleteExercise}
-            onOpenWeek={handleOpenWeek}
-            onOpenReset={() => setResetOpen(true)}
+            onOpenWorkout={handleOpenWorkout}
+            onOpenExercises={() => setActiveTab('exercises')}
+            onOpenCoach={() => setCoachOpen(true)}
           />
-        ) : activeTab === 'week' ? (
-          <>
-            {/* Compact top credit bar on Week view */}
-            <div className="flex items-center justify-between gap-3 px-0.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <img
-                  src="/assets/aistudio/20261230_183423_dc65d59d.jpg"
-                  alt="Vikash Ghanghal"
-                  referrerPolicy="no-referrer"
-                  className="h-8 w-8 rounded-full border border-white object-cover object-[50%_32%] shadow-sm [image-orientation:from-image] shrink-0"
-                />
-                <p className="text-xs font-semibold text-slate-700 truncate">
-                  Developed by Vikash Ghanghal
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('home')}
-                className="text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Home
-              </button>
+        ) : activeTab === 'exercises' ? (
+          <ExercisesLibraryView
+            language={profile.language}
+            onAddToPlan={(input) => {
+              void handleSaveExercise(input);
+              setActiveTab('workout');
+              setWorkoutSubTab('planner');
+            }}
+          />
+        ) : activeTab === 'workout' ? (
+          <div className="space-y-5">
+            {/* Workout Hub Sub-Tabs */}
+            <div className="no-scrollbar glass-surface flex items-center gap-1.5 overflow-x-auto rounded-2xl p-1.5">
+              {([
+                { id: 'planner', label: tr(profile.language, 'planner'), icon: CalendarDays },
+                { id: 'live', label: tr(profile.language, 'liveTracker'), icon: Activity },
+                { id: 'diet', label: tr(profile.language, 'dietWater'), icon: Utensils },
+                { id: 'calendar', label: tr(profile.language, 'calendar'), icon: Clock },
+              ] as const).map((sub) => {
+                const Icon = sub.icon;
+                const active = workoutSubTab === sub.id;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => setWorkoutSubTab(sub.id)}
+                    className={`inline-flex min-h-[40px] flex-1 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold whitespace-nowrap cursor-pointer ${
+                      active ? 'glass-accent' : 'text-slate-600 dark:text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {sub.label}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Simple Glass Summary Header */}
-            <section className="glass-surface rounded-3xl p-5 sm:p-6">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-xs font-medium text-slate-600 tabular-nums">
-                    {weekInfo.rangeLabel}
-                    <span aria-hidden="true" className="mx-2 text-slate-400">
-                      ·
-                    </span>
-                    Har Monday refresh
-                  </p>
-                  <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-                    {weekCompleted}/{weekTotal} exercise done
-                  </h1>
-                </div>
+            {workoutSubTab === 'planner' ? (
+              <div className="space-y-5">
+                {/* Summary + Routine Preset Switcher */}
+                <section className="glass-surface rounded-3xl p-5 space-y-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                        {weekInfo.rangeLabel} · Auto refresh every Monday
+                      </p>
+                      <h1 className="mt-0.5 font-display text-2xl font-bold text-slate-900 dark:text-white">
+                        {weekCompleted}/{weekTotal} exercises done ({weekPct}%)
+                      </h1>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleApplyPreset('trainer')}
+                        className="glass-surface min-h-[38px] rounded-xl px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        Trainer Split
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyPreset('ppl')}
+                        className="glass-surface min-h-[38px] rounded-xl px-3 text-xs font-semibold text-accent cursor-pointer"
+                      >
+                        Push/Pull/Legs
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setResetOpen(true)}
+                        className="glass-surface inline-flex min-h-[38px] items-center gap-1 rounded-xl px-3 text-xs font-semibold cursor-pointer"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Reset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingExercise(null);
+                          setFormDay(selectedDay);
+                          setFormOpen(true);
+                        }}
+                        className="glass-accent inline-flex min-h-[38px] items-center gap-1 rounded-xl px-3.5 text-xs font-bold cursor-pointer"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Add
+                      </button>
+                    </div>
+                  </div>
+                  <div className="h-2.5 overflow-hidden rounded-full bg-white/10">
+                    <div className="accent-bar h-full rounded-full transition-all" style={{ width: `${weekPct}%` }} />
+                  </div>
+                </section>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setResetOpen(true)}
-                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white bg-white/80 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-white transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Refresh Week
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenAddModal(selectedDay)}
-                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-blue-600/20 hover:bg-blue-700 transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Add Exercise
-                  </button>
-                </div>
-              </div>
-
-              {/* Clean Blue Progress Bar */}
-              <div className="mt-4 flex items-center gap-3">
-                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200/75">
-                  <div
-                    className="h-full rounded-full bg-blue-600 transition-all duration-300"
-                    style={{ width: `${weekPct}%` }}
-                  />
-                </div>
-                <span className="font-display text-sm font-bold text-blue-700 tabular-nums w-10 text-right">
-                  {weekPct}%
-                </span>
-              </div>
-            </section>
-
-            {/* Full Week Schedule — All 7 dates + vaar + workout visible at once */}
-            <FullWeekBoard
-              weekInfo={weekInfo}
-              selectedDay={selectedDay}
-              exercisesByDay={exercisesByDay}
-              dayCounts={dayCounts}
-              onSelectDay={handleSelectDay}
-            />
-
-            {/* Tapped Date's Photo Exercise List + Blue Tick Buttons */}
-            <section
-              ref={dayDetailRef}
-              aria-label={`${selectedDayMeta.fullLabel} workout`}
-              className="scroll-mt-20 space-y-4 pt-1"
-            >
-              <div className="glass-surface flex flex-col gap-3 rounded-2xl px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-display text-sm font-bold text-blue-700 tabular-nums">
-                    {selectedDayMeta.fullLabel}
-                    <span className="font-sans font-semibold text-slate-600">
-                      {' '}· {selectedDateInfo.dayNum} {selectedDateInfo.monthShort}
-                      {weekInfo.todayDayKey === selectedDay ? ' · Today' : ''}
-                    </span>
-                  </p>
-                  <h2 className="mt-0.5 font-display text-xl font-bold text-slate-900 sm:text-2xl">
-                    {selectedDayMeta.focusTitle}
-                  </h2>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-sm font-semibold text-slate-700 tabular-nums">
-                    {selectedCounts.completed}/{selectedCounts.total} ticked
-                  </span>
-                  {selectedDayExercises.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleToggleAllForSelectedDay}
-                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                        isSelectedDayComplete
-                          ? 'bg-blue-100 text-blue-800 hover:bg-blue-200/80'
-                          : 'bg-blue-600 text-white hover:bg-blue-700'
-                      }`}
-                    >
-                      <Check className="h-3.5 w-3.5 stroke-[3]" />
-                      {isSelectedDayComplete ? 'Sab Untick Karein' : 'Sab Blue Tick Karein'}
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {selectedDayExercises.length === 0 ? (
-                <div className="glass-surface rounded-2xl p-10 text-center">
-                  <Dumbbell className="mx-auto h-8 w-8 text-slate-400" />
-                  <h3 className="mt-3 font-display text-lg font-semibold text-slate-900">
-                    {selectedDayMeta.fullLabel} ke liye koi exercise nahi hai
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenAddModal(selectedDay)}
-                    className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 cursor-pointer"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Add Exercise
-                  </button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {selectedDayExercises.map((ex) => (
-                    <ExerciseCard
-                      key={ex.id}
-                      exercise={ex}
-                      completed={completedSet.has(ex.id)}
-                      onToggle={handleToggleExercise}
-                      onEdit={handleOpenEditModal}
-                      onDelete={handleDeleteExercise}
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-          </>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3 px-0.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <img
-                  src="/assets/aistudio/20261230_183423_dc65d59d.jpg"
-                  alt="Vikash Ghanghal"
-                  referrerPolicy="no-referrer"
-                  className="h-8 w-8 rounded-full border border-white object-cover object-[50%_32%] shadow-sm [image-orientation:from-image] shrink-0"
+                <FullWeekBoard
+                  weekInfo={weekInfo}
+                  selectedDay={selectedDay}
+                  dayCounts={dayCounts}
+                  onSelectDay={handleSelectDay}
                 />
-                <p className="text-xs font-semibold text-slate-700 truncate">
-                  Developed by Vikash Ghanghal
-                </p>
+
+                <section ref={dayDetailRef} className="scroll-mt-20 space-y-4">
+                  <div className="glass-surface rounded-2xl px-5 py-4 space-y-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-bold tabular-nums">
+                          <span className="font-display text-sm text-accent">{selectedDayMeta.fullLabel}</span>
+                          <span className="text-slate-400">· {selectedDateInfo.dayNum} {selectedDateInfo.monthShort}</span>
+                          <span className={INTENSITY_TEXT_CLASS[selectedDayMeta.intensity]}>
+                            · {selectedDayMeta.intensityLabel}
+                          </span>
+                        </div>
+                        <h2 className="mt-0.5 font-display text-xl font-bold text-slate-900 dark:text-white">
+                          {selectedDayMeta.focusTitle}
+                        </h2>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="glass-surface inline-flex rounded-xl p-1">
+                          {LEVELS.map((lvl) => (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() => handleLevelChange(lvl)}
+                              className={`min-h-[32px] rounded-lg px-2.5 text-xs font-semibold cursor-pointer ${
+                                profile.experience === lvl ? 'glass-accent' : 'text-slate-400'
+                              }`}
+                            >
+                              {LEVEL_LABELS[lvl]}
+                            </button>
+                          ))}
+                        </div>
+                        {selectedDayExercises.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleToggleAllForSelectedDay}
+                            className="glass-accent inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold cursor-pointer"
+                          >
+                            <Check className="h-3.5 w-3.5 stroke-[3]" />
+                            {isSelectedDayComplete ? 'Reset Day' : 'Complete All'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 border-t border-white/10 pt-3 text-xs sm:grid-cols-3">
+                      <p className="flex items-start gap-2 text-slate-300">
+                        <Flame className={`mt-0.5 h-4 w-4 shrink-0 ${INTENSITY_TEXT_CLASS[selectedDayMeta.intensity]}`} />
+                        <span><strong className="text-white">Warm-up:</strong> {selectedDayMeta.warmup}</span>
+                      </p>
+                      <p className="flex items-start gap-2 text-slate-300">
+                        <Dumbbell className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                        <span><strong className="text-white">Trainer Tip:</strong> {selectedDayMeta.trainerTip}</span>
+                      </p>
+                      <p className="flex items-start gap-2 text-slate-300">
+                        <HeartPulse className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                        <span><strong className="text-white">Recovery:</strong> {selectedDayMeta.recoveryNote}</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {selectedDayExercises.map((ex, idx) => (
+                      <ExerciseCard
+                        key={ex.id}
+                        exercise={ex}
+                        completed={completedSet.has(ex.id)}
+                        level={profile.experience}
+                        orderNumber={idx + 1}
+                        roleLabel={getTrainerStepLabel(selectedDay, idx, selectedDayExercises.length)}
+                        onToggle={handleToggleExercise}
+                        onOpenGuide={setGuideExercise}
+                        onEdit={(item) => {
+                          setEditingExercise(item);
+                          setFormDay(item.dayOfWeek);
+                          setFormOpen(true);
+                        }}
+                        onDelete={handleDeleteExercise}
+                        onMoveUp={idx > 0 ? () => handleMoveExercise(selectedDay, idx, -1) : undefined}
+                        onMoveDown={
+                          idx < selectedDayExercises.length - 1
+                            ? () => handleMoveExercise(selectedDay, idx, 1)
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </div>
+                </section>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('home')}
-                className="text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Home
-              </button>
-            </div>
-            <HistoryView
-              currentWeekKey={weekInfo.weekKey}
-              weekLogs={weekLogs}
-              exercises={exercises}
-            />
+            ) : workoutSubTab === 'live' ? (
+              <LiveWorkoutView
+                language={profile.language}
+                selectedDay={selectedDay}
+                exercisesByDay={exercisesByDay}
+                sessions={sessions}
+                onFinishSession={handleFinishLiveSession}
+              />
+            ) : workoutSubTab === 'diet' ? (
+              <DietView
+                profile={profile}
+                nutrition={nutrition}
+                onUpdateNutrition={setNutrition}
+                onChangeDietPref={(pref: DietPreference) =>
+                  setProfile((prev) => ({ ...prev, dietPreference: pref }))
+                }
+              />
+            ) : (
+              <FitnessCalendarView sessions={sessions} />
+            )}
           </div>
+        ) : activeTab === 'progress' ? (
+          <ProgressView
+            language={profile.language}
+            currentWeekKey={weekInfo.weekKey}
+            weekLogs={weekLogs}
+            exercisesCount={exercises.length}
+            dayCounts={dayCounts}
+            sessions={sessions}
+            weights={weights}
+            measurements={measurements}
+            photos={photos}
+            streak={streak}
+            onAddWeight={(weightKg) =>
+              setWeights((prev) => [...prev, { id: `w-${Date.now()}`, dateIso: todayIsoDate(), weightKg }])
+            }
+            onAddMeasurement={(entry) =>
+              setMeasurements((prev) => [...prev, { id: `m-${Date.now()}`, dateIso: todayIsoDate(), ...entry }])
+            }
+            onAddPhoto={(photo) => setPhotos((prev) => [photo, ...prev])}
+            onDeletePhoto={(id) => setPhotos((prev) => prev.filter((p) => p.id !== id))}
+          />
+        ) : (
+          <ProfileView
+            profile={profile}
+            theme={theme}
+            reminders={reminders}
+            sessions={sessions}
+            signedInEmail={user?.email ?? null}
+            onUpdateProfile={setProfile}
+            onSelectTheme={setTheme}
+            onUpdateReminders={setReminders}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            onOpenCoach={() => setCoachOpen(true)}
+          />
         )}
       </main>
 
-      {/* Crisp Feedback Toast */}
+      {/* Toast */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 left-1/2 z-40 -translate-x-1/2 rounded-xl bg-slate-900/92 backdrop-blur-md px-4 py-2.5 text-xs font-medium text-white shadow-lg md:bottom-6 whitespace-nowrap"
+          className="fixed bottom-20 left-1/2 z-40 -translate-x-1/2 rounded-xl bg-black/90 border border-accent/50 px-4 py-2.5 text-xs font-semibold text-accent shadow-lg md:bottom-6 whitespace-nowrap"
         >
           {toast}
         </div>
       )}
 
-      {/* Mobile Glass Bottom Navigation (4 simple buttons) */}
+      {/* Mobile 5-Tab Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="glass-header fixed bottom-0 inset-x-0 z-40 border-t border-white/90 border-b-0 pb-safe md:hidden"
+        className="glass-header fixed bottom-0 inset-x-0 z-40 border-t border-white/10 border-b-0 pb-safe md:hidden"
       >
-        <div className="grid h-16 grid-cols-4 items-center">
-          <button
-            type="button"
-            onClick={() => setActiveTab('home')}
-            className={`flex h-full flex-col items-center justify-center gap-1 cursor-pointer ${
-              activeTab === 'home' ? 'text-blue-600' : 'text-slate-600'
-            }`}
-          >
-            <Home className="h-5 w-5" />
-            <span className="text-[11px] font-semibold leading-none">Home</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('week')}
-            className={`flex h-full flex-col items-center justify-center gap-1 cursor-pointer ${
-              activeTab === 'week' ? 'text-blue-600' : 'text-slate-600'
-            }`}
-          >
-            <CalendarDays className="h-5 w-5" />
-            <span className="text-[11px] font-semibold leading-none">Week</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('history')}
-            className={`flex h-full flex-col items-center justify-center gap-1 cursor-pointer ${
-              activeTab === 'history' ? 'text-blue-600' : 'text-slate-600'
-            }`}
-          >
-            <History className="h-5 w-5" />
-            <span className="text-[11px] font-semibold leading-none">History</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleOpenAddModal(selectedDay)}
-            className="flex h-full flex-col items-center justify-center gap-1 text-blue-600 cursor-pointer"
-          >
-            <Plus className="h-5 w-5 stroke-[2.5]" />
-            <span className="text-[11px] font-semibold leading-none">Add</span>
-          </button>
+        <div className="grid h-16 grid-cols-5 items-center">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex h-full flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  active ? 'text-accent' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+                <span className="text-[10px] font-bold leading-none">{item.label}</span>
+              </button>
+            );
+          })}
         </div>
       </nav>
 
@@ -821,6 +932,21 @@ export default function App() {
           setEditingExercise(null);
         }}
         onSave={handleSaveExercise}
+      />
+
+      <ExerciseGuideModal
+        exercise={guideExercise}
+        completed={guideExercise ? completedSet.has(guideExercise.id) : false}
+        activeLevel={profile.experience}
+        onClose={() => setGuideExercise(null)}
+        onToggleComplete={handleToggleExercise}
+      />
+
+      <AICoachModal
+        isOpen={coachOpen}
+        profile={profile}
+        todayFocus={DAY_META[weekInfo.todayDayKey].focusTitle}
+        onClose={() => setCoachOpen(false)}
       />
 
       <ResetWeekModal

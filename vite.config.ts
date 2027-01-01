@@ -21,12 +21,12 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'IronWeek — Gym Tracker',
-          short_name: 'IronWeek',
+          name: 'FITPRO — Gym & Fitness Tracker',
+          short_name: 'FITPRO',
           description:
-            'Weekly gym workout tracker with exercise photos, blue completion ticks, and automatic Monday refresh. Developed by Vikash Ghanghal.',
-          theme_color: '#2563EB',
-          background_color: '#EDF3FF',
+            'FITPRO gym and fitness tracker with neon dark interface, exercise library, live workout timer, diet planner, progress charts, and AI coach. Developed by Vikash Ghanghal.',
+          theme_color: '#060908',
+          background_color: '#050806',
           display: 'standalone',
           orientation: 'portrait',
           start_url: '/',
@@ -55,7 +55,7 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['assets/aistudio/**'],
-          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           runtimeCaching: [
             {
               urlPattern: /\/(assets\/aistudio|src\/assets\/images)\/.*/i,

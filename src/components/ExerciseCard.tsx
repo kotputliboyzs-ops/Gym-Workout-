@@ -1,21 +1,39 @@
 import { useState } from 'react';
-import { Check, Dumbbell, Pencil, Trash2 } from 'lucide-react';
-import { EXERCISE_IMAGES, ExerciseItem } from '../types/gym';
+import { ArrowDown, ArrowUp, BookOpen, Check, Dumbbell, Pencil, Trash2 } from 'lucide-react';
+import { getExerciseGuide } from '../lib/exerciseGuides';
+import {
+  EXERCISE_IMAGES,
+  ExerciseItem,
+  FitnessLevel,
+  LEVEL_LABELS,
+} from '../types/gym';
 
 interface ExerciseCardProps {
   exercise: ExerciseItem;
   completed: boolean;
+  level: FitnessLevel;
+  orderNumber?: number;
+  roleLabel?: string;
   onToggle: (id: string) => void;
+  onOpenGuide: (exercise: ExerciseItem) => void;
   onEdit: (exercise: ExerciseItem) => void;
   onDelete: (id: string) => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 }
 
 export function ExerciseCard({
   exercise,
   completed,
+  level,
+  orderNumber,
+  roleLabel,
   onToggle,
+  onOpenGuide,
   onEdit,
   onDelete,
+  onMoveUp,
+  onMoveDown,
 }: ExerciseCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -23,24 +41,23 @@ export function ExerciseCard({
   const imgSrc =
     !imgFailed && exercise.customImageUrl ? exercise.customImageUrl : fallbackMeta.src;
 
-  const metaParts = [exercise.sets, exercise.reps].filter(
-    (part) => part && part.trim() !== '' && part.trim() !== '—'
-  );
+  const guide = getExerciseGuide(exercise);
+  const levelPlan = guide.levels[level];
 
   return (
     <article
       className={`group flex flex-col rounded-2xl overflow-hidden transition-all duration-200 ${
         completed
-          ? 'glass-blue text-white'
-          : 'glass-surface text-slate-900 hover:bg-white/85'
+          ? 'glass-accent'
+          : 'glass-surface glass-surface-hover text-slate-900 dark:text-white'
       }`}
     >
-      {/* Clear Exercise Photo (tapping photo also ticks blue) */}
+      {/* Clear Exercise Photo (tapping photo also ticks) */}
       <button
         type="button"
         onClick={() => onToggle(exercise.id)}
         aria-label={completed ? `Untick ${exercise.name}` : `Tick ${exercise.name} done`}
-        className="relative aspect-[4/3] w-full overflow-hidden bg-slate-200/70 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset cursor-pointer"
+        className="relative aspect-[4/3] w-full overflow-hidden bg-slate-200/70 dark:bg-black/50 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-inset cursor-pointer"
       >
         {!imgFailed || (exercise.customImageUrl && imgSrc === fallbackMeta.src) ? (
           <img
@@ -49,11 +66,11 @@ export function ExerciseCard({
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
             className={`h-full w-full object-cover transition-transform duration-300 ${
-              completed ? 'scale-[1.02] brightness-90 saturate-75' : 'group-hover:scale-[1.03]'
+              completed ? 'scale-[1.02] brightness-90 saturate-90' : 'group-hover:scale-[1.03]'
             }`}
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-blue-50 to-slate-200 text-slate-500">
+          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-emerald-950/60 to-black text-slate-300">
             <Dumbbell className="h-9 w-9 stroke-[1.75]" />
             <span className="mt-2 text-xs font-medium">{exercise.muscleGroup}</span>
           </div>
@@ -61,13 +78,13 @@ export function ExerciseCard({
 
         {completed && (
           <div
-            className="absolute inset-0 bg-blue-700/35 transition-opacity duration-200"
+            className="absolute inset-0 bg-black/25 transition-opacity duration-200"
             aria-hidden="true"
           />
         )}
 
         <div
-          className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/35 to-transparent pointer-events-none"
+          className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/40 to-transparent pointer-events-none"
           aria-hidden="true"
         />
 
@@ -75,8 +92,8 @@ export function ExerciseCard({
         <span
           className={`absolute top-3 right-3 flex h-10 w-10 items-center justify-center rounded-full border-2 transition-all duration-150 ${
             completed
-              ? 'bg-white border-white text-blue-600 shadow-md'
-              : 'bg-white/80 backdrop-blur-sm border-white text-transparent'
+              ? 'bg-black/85 border-white text-accent shadow-md'
+              : 'bg-white/75 dark:bg-black/55 backdrop-blur-sm border-white/85 text-transparent'
           }`}
           aria-hidden="true"
         >
@@ -84,43 +101,73 @@ export function ExerciseCard({
         </span>
       </button>
 
-      {/* Clean Simple Body */}
+      {/* Body */}
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
+            {orderNumber !== undefined && roleLabel && (
+              <p
+                className={`text-[10px] font-bold uppercase tracking-wider tabular-nums ${
+                  completed ? 'opacity-80' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                #{orderNumber} · {roleLabel}
+              </p>
+            )}
             <h3
-              className={`font-display text-lg font-semibold leading-snug tracking-tight ${
-                completed ? 'text-white' : 'text-slate-900'
+              className={`font-display text-lg font-bold leading-snug tracking-tight ${
+                orderNumber !== undefined && roleLabel ? 'mt-0.5' : ''
               }`}
             >
               {exercise.name}
             </h3>
             <p
-              className={`mt-0.5 text-xs font-medium tabular-nums ${
-                completed ? 'text-blue-100' : 'text-slate-600'
+              className={`mt-0.5 text-xs font-semibold tabular-nums ${
+                completed ? 'opacity-90' : 'text-accent'
               }`}
             >
-              {exercise.muscleGroup}
-              {metaParts.map((part, idx) => (
-                <span key={`${part}-${idx}`}>
-                  <span aria-hidden="true" className="mx-1.5 opacity-60">
-                    ·
-                  </span>
-                  {part}
-                </span>
-              ))}
+              {LEVEL_LABELS[level]} · {levelPlan.sets} · {levelPlan.reps}
+            </p>
+            <p
+              className={`mt-0.5 text-[11px] font-medium tabular-nums ${
+                completed ? 'opacity-80' : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {exercise.muscleGroup} · {levelPlan.rest}
             </p>
           </div>
 
           <div className="flex shrink-0 items-center">
+            {onMoveUp && (
+              <button
+                type="button"
+                onClick={onMoveUp}
+                aria-label={`Move ${exercise.name} up`}
+                className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                  completed ? 'hover:bg-black/15' : 'text-slate-400 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <ArrowUp className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {onMoveDown && (
+              <button
+                type="button"
+                onClick={onMoveDown}
+                aria-label={`Move ${exercise.name} down`}
+                className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                  completed ? 'hover:bg-black/15' : 'text-slate-400 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <ArrowDown className="h-3.5 w-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onEdit(exercise)}
               aria-label={`Edit ${exercise.name}`}
-              className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                completed
-                  ? 'text-blue-100 hover:bg-white/15 hover:text-white'
-                  : 'text-slate-400 hover:bg-white hover:text-slate-700'
+              className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                completed ? 'hover:bg-black/15' : 'text-slate-400 hover:bg-white/10 hover:text-white'
               }`}
             >
               <Pencil className="h-3.5 w-3.5" />
@@ -129,10 +176,8 @@ export function ExerciseCard({
               type="button"
               onClick={() => onDelete(exercise.id)}
               aria-label={`Delete ${exercise.name}`}
-              className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                completed
-                  ? 'text-blue-100 hover:bg-white/15 hover:text-white'
-                  : 'text-slate-400 hover:bg-red-50 hover:text-red-600'
+              className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                completed ? 'hover:bg-black/15' : 'text-slate-400 hover:bg-red-500/20 hover:text-red-300'
               }`}
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -140,24 +185,41 @@ export function ExerciseCard({
           </div>
         </div>
 
-        {/* Big One-Tap Blue Tick Button */}
-        <div className="mt-auto pt-4">
+        <p
+          className={`mt-2 line-clamp-1 text-xs ${
+            completed ? 'opacity-85' : 'text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          {levelPlan.tip}
+        </p>
+
+        {/* Action Row */}
+        <div className="mt-auto flex items-center gap-2 pt-3.5">
+          <button
+            type="button"
+            onClick={() => onOpenGuide(exercise)}
+            className={`inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer ${
+              completed
+                ? 'bg-black/20 border border-black/20 hover:bg-black/30'
+                : 'glass-surface glass-surface-hover text-slate-800 dark:text-slate-100'
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Guide
+          </button>
+
           <button
             type="button"
             onClick={() => onToggle(exercise.id)}
             aria-pressed={completed}
-            className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-150 active:scale-[0.98] whitespace-nowrap cursor-pointer ${
+            className={`flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all duration-150 active:scale-[0.98] whitespace-nowrap cursor-pointer ${
               completed
-                ? 'bg-white text-blue-700 shadow-sm hover:bg-blue-50'
-                : 'bg-slate-900/90 text-white hover:bg-blue-600'
+                ? 'bg-black/85 text-white hover:bg-black'
+                : 'bg-white/10 text-slate-900 dark:text-white border border-white/15 hover:border-accent hover:text-accent'
             }`}
           >
-            <Check
-              className={`h-4 w-4 stroke-[3] ${
-                completed ? 'text-blue-600' : 'text-white/75'
-              }`}
-            />
-            {completed ? 'Ho Gaya — Blue Ticked' : 'Tick Karein (Done)'}
+            <Check className="h-4 w-4 stroke-[3]" />
+            {completed ? 'Completed' : 'Mark Done'}
           </button>
         </div>
       </div>

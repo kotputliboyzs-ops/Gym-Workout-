@@ -23,11 +23,24 @@ import {
 import { DEFAULT_WEEKLY_EXERCISES } from './defaultPlan';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
-const STORAGE_EXERCISES_KEY = 'ironweek_exercises_v1';
+const STORAGE_EXERCISES_KEY = 'ironweek_exercises_v3';
 const STORAGE_WEEKS_KEY = 'ironweek_weeks_v1';
 
 const VALID_DAYS: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-const VALID_IMAGES: ImageKey[] = ['chest', 'back', 'legs', 'shoulders', 'arms', 'core'];
+const VALID_IMAGES: ImageKey[] = [
+  'chest',
+  'incline_chest',
+  'tricep_rope',
+  'back',
+  'seated_row',
+  'legs',
+  'leg_press',
+  'rdl',
+  'shoulders',
+  'lateral_raise',
+  'arms',
+  'core',
+];
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 
 function sanitizeText(val: string, maxLen: number): string {

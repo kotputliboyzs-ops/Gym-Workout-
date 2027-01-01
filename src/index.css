@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
@@ -6,23 +7,163 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+/* Signature FITPRO Black & Neon Green Theme (Default) */
+:root,
+:root[data-theme="neon"] {
+  --canvas-bg: #050806;
+  --canvas-text: #F2FBF4;
+  --canvas-image:
+    radial-gradient(at 12% 8%, rgba(57, 255, 20, 0.14) 0px, transparent 42%),
+    radial-gradient(at 92% 16%, rgba(34, 197, 94, 0.16) 0px, transparent 46%),
+    radial-gradient(at 50% 94%, rgba(16, 185, 129, 0.11) 0px, transparent 52%),
+    linear-gradient(160deg, #050706 0%, #090F0B 52%, #040605 100%);
+  --glass-bg: rgba(12, 18, 14, 0.72);
+  --glass-bg-hover: rgba(18, 28, 21, 0.86);
+  --glass-border: rgba(74, 222, 128, 0.18);
+  --glass-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  --glass-header-bg: rgba(6, 10, 7, 0.82);
+  --glass-header-border: rgba(74, 222, 128, 0.18);
+  --glass-modal-bg: rgba(10, 15, 11, 0.96);
+  --glass-soft-blue-bg: rgba(20, 83, 45, 0.34);
+  --glass-soft-blue-border: rgba(74, 222, 128, 0.45);
+  --glass-input-bg: rgba(11, 17, 13, 0.88);
+  --glass-input-border: rgba(74, 222, 128, 0.24);
+  --accent-solid: #39FF14;
+  --accent-strong: #22C55E;
+  --accent-text: #4ADE80;
+  --accent-contrast: #031206;
+  --accent-gradient: linear-gradient(135deg, #4ADE80 0%, #22C55E 100%);
+  --accent-shadow: 0 10px 28px rgba(57, 255, 20, 0.24);
+  --accent-border: rgba(134, 239, 172, 0.55);
+}
+
+:root[data-theme="light"] {
+  --canvas-bg: #EDF3FF;
+  --canvas-text: #0F172A;
+  --canvas-image:
+    radial-gradient(at 10% 8%, rgba(59, 130, 246, 0.24) 0px, transparent 48%),
+    radial-gradient(at 92% 14%, rgba(96, 165, 250, 0.26) 0px, transparent 46%),
+    radial-gradient(at 52% 88%, rgba(147, 197, 253, 0.30) 0px, transparent 52%),
+    linear-gradient(160deg, #F4F8FF 0%, #E5EEFE 50%, #F1F6FF 100%);
+  --glass-bg: rgba(255, 255, 255, 0.68);
+  --glass-bg-hover: rgba(255, 255, 255, 0.84);
+  --glass-border: rgba(255, 255, 255, 0.90);
+  --glass-shadow: 0 10px 32px rgba(30, 64, 175, 0.08);
+  --glass-header-bg: rgba(255, 255, 255, 0.72);
+  --glass-header-border: rgba(255, 255, 255, 0.92);
+  --glass-modal-bg: rgba(255, 255, 255, 0.92);
+  --glass-soft-blue-bg: rgba(219, 234, 254, 0.72);
+  --glass-soft-blue-border: rgba(147, 197, 253, 0.82);
+  --glass-input-bg: rgba(255, 255, 255, 0.82);
+  --glass-input-border: rgba(203, 213, 225, 0.88);
+  --accent-solid: #2563EB;
+  --accent-strong: #1D4ED8;
+  --accent-text: #1D4ED8;
+  --accent-contrast: #FFFFFF;
+  --accent-gradient: linear-gradient(145deg, rgba(37, 99, 235, 0.92), rgba(29, 78, 216, 0.95));
+  --accent-shadow: 0 12px 32px rgba(37, 99, 235, 0.28);
+  --accent-border: rgba(191, 219, 254, 0.65);
+}
+
+:root[data-theme="dark"] {
+  --canvas-bg: #070D1D;
+  --canvas-text: #F1F5F9;
+  --canvas-image:
+    radial-gradient(at 12% 10%, rgba(37, 99, 235, 0.36) 0px, transparent 48%),
+    radial-gradient(at 88% 18%, rgba(56, 189, 248, 0.18) 0px, transparent 46%),
+    radial-gradient(at 50% 90%, rgba(29, 78, 216, 0.28) 0px, transparent 54%),
+    linear-gradient(160deg, #060B18 0%, #0C152B 52%, #071022 100%);
+  --glass-bg: rgba(15, 23, 42, 0.62);
+  --glass-bg-hover: rgba(22, 34, 62, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+  --glass-header-bg: rgba(9, 15, 32, 0.76);
+  --glass-header-border: rgba(255, 255, 255, 0.12);
+  --glass-modal-bg: rgba(12, 20, 38, 0.94);
+  --glass-soft-blue-bg: rgba(30, 58, 138, 0.44);
+  --glass-soft-blue-border: rgba(96, 165, 250, 0.42);
+  --glass-input-bg: rgba(15, 23, 42, 0.76);
+  --glass-input-border: rgba(148, 163, 184, 0.28);
+  --accent-solid: #3B82F6;
+  --accent-strong: #2563EB;
+  --accent-text: #60A5FA;
+  --accent-contrast: #FFFFFF;
+  --accent-gradient: linear-gradient(145deg, rgba(37, 99, 235, 0.92), rgba(29, 78, 216, 0.95));
+  --accent-shadow: 0 12px 32px rgba(37, 99, 235, 0.30);
+  --accent-border: rgba(191, 219, 254, 0.50);
+}
+
+:root[data-theme="ocean"] {
+  --canvas-bg: #041527;
+  --canvas-text: #F0F9FF;
+  --canvas-image:
+    radial-gradient(at 15% 12%, rgba(14, 165, 233, 0.36) 0px, transparent 50%),
+    radial-gradient(at 88% 16%, rgba(37, 99, 235, 0.32) 0px, transparent 48%),
+    radial-gradient(at 55% 92%, rgba(2, 132, 199, 0.28) 0px, transparent 54%),
+    linear-gradient(155deg, #041224 0%, #07213E 52%, #051830 100%);
+  --glass-bg: rgba(7, 34, 62, 0.58);
+  --glass-bg-hover: rgba(10, 46, 82, 0.74);
+  --glass-border: rgba(186, 230, 253, 0.20);
+  --glass-shadow: 0 14px 36px rgba(2, 12, 27, 0.42);
+  --glass-header-bg: rgba(4, 21, 39, 0.76);
+  --glass-header-border: rgba(186, 230, 253, 0.16);
+  --glass-modal-bg: rgba(6, 28, 52, 0.95);
+  --glass-soft-blue-bg: rgba(3, 105, 161, 0.42);
+  --glass-soft-blue-border: rgba(125, 211, 252, 0.42);
+  --glass-input-bg: rgba(7, 32, 58, 0.78);
+  --glass-input-border: rgba(125, 211, 252, 0.26);
+  --accent-solid: #0EA5E9;
+  --accent-strong: #0284C7;
+  --accent-text: #38BDF8;
+  --accent-contrast: #031525;
+  --accent-gradient: linear-gradient(145deg, #38BDF8, #0284C7);
+  --accent-shadow: 0 12px 32px rgba(14, 165, 233, 0.28);
+  --accent-border: rgba(186, 230, 253, 0.55);
+}
+
+:root[data-theme="graphite"] {
+  --canvas-bg: #0D1117;
+  --canvas-text: #F1F5F9;
+  --canvas-image:
+    radial-gradient(at 10% 10%, rgba(100, 116, 139, 0.24) 0px, transparent 48%),
+    radial-gradient(at 90% 15%, rgba(74, 222, 128, 0.12) 0px, transparent 46%),
+    radial-gradient(at 50% 90%, rgba(71, 85, 105, 0.22) 0px, transparent 54%),
+    linear-gradient(160deg, #0A0D12 0%, #141922 52%, #0D1117 100%);
+  --glass-bg: rgba(24, 30, 40, 0.68);
+  --glass-bg-hover: rgba(34, 42, 56, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.13);
+  --glass-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  --glass-header-bg: rgba(13, 17, 23, 0.78);
+  --glass-header-border: rgba(255, 255, 255, 0.11);
+  --glass-modal-bg: rgba(20, 25, 34, 0.95);
+  --glass-soft-blue-bg: rgba(22, 101, 52, 0.34);
+  --glass-soft-blue-border: rgba(74, 222, 128, 0.38);
+  --glass-input-bg: rgba(17, 22, 30, 0.80);
+  --glass-input-border: rgba(148, 163, 184, 0.26);
+  --accent-solid: #4ADE80;
+  --accent-strong: #22C55E;
+  --accent-text: #4ADE80;
+  --accent-contrast: #051108;
+  --accent-gradient: linear-gradient(145deg, #4ADE80, #16A34A);
+  --accent-shadow: 0 12px 28px rgba(34, 197, 94, 0.24);
+  --accent-border: rgba(134, 239, 172, 0.48);
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #EDF3FF;
-    color: #0F172A;
+    background-color: var(--canvas-bg);
+    color: var(--canvas-text);
     scroll-behavior: smooth;
   }
 
   body {
     min-height: 100vh;
-    background-color: #EDF3FF;
-    background-image:
-      radial-gradient(at 10% 8%, rgba(59, 130, 246, 0.22) 0px, transparent 48%),
-      radial-gradient(at 92% 14%, rgba(96, 165, 250, 0.24) 0px, transparent 46%),
-      radial-gradient(at 52% 88%, rgba(147, 197, 253, 0.28) 0px, transparent 52%),
-      linear-gradient(160deg, #F4F8FF 0%, #E8F0FE 50%, #F2F6FF 100%);
+    background-color: var(--canvas-bg);
+    color: var(--canvas-text);
+    background-image: var(--canvas-image);
     background-attachment: fixed;
+    transition: background-color 200ms ease, color 200ms ease;
   }
 
   h1, h2, h3, .font-display {
@@ -31,35 +172,73 @@
 }
 
 .glass-surface {
-  background: rgba(255, 255, 255, 0.68);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 8px 28px rgba(30, 64, 175, 0.06);
+  background: var(--glass-bg);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-surface-hover:hover {
+  background: var(--glass-bg-hover);
 }
 
 .glass-header {
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 4px 20px rgba(30, 64, 175, 0.04);
+  background: var(--glass-header-bg);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-bottom: 1px solid var(--glass-header-border);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.24);
 }
 
-.glass-blue {
-  background: linear-gradient(145deg, rgba(37, 99, 235, 0.92), rgba(29, 78, 216, 0.92));
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(191, 219, 254, 0.55);
-  box-shadow: 0 12px 30px rgba(37, 99, 235, 0.24);
+.glass-modal {
+  background: var(--glass-modal-bg);
+  backdrop-filter: blur(26px) saturate(160%);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
 }
 
-.glass-blue-soft {
-  background: rgba(219, 234, 254, 0.72);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(147, 197, 253, 0.75);
-  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.08);
+.glass-input {
+  background: var(--glass-input-bg);
+  border: 1px solid var(--glass-input-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.glass-blue,
+.glass-accent {
+  background: var(--accent-gradient);
+  color: var(--accent-contrast);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--accent-border);
+  box-shadow: var(--accent-shadow);
+}
+
+.glass-blue-soft,
+.glass-accent-soft {
+  background: var(--glass-soft-blue-bg);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--glass-soft-blue-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.text-accent {
+  color: var(--accent-text);
+}
+
+.bg-accent-solid {
+  background-color: var(--accent-strong);
+}
+
+.border-accent {
+  border-color: var(--accent-border);
+}
+
+.accent-bar {
+  background: var(--accent-gradient);
 }
 
 .tabular-nums {

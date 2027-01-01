@@ -77,7 +77,20 @@
         },
         "imageKey": {
           "type": "string",
-          "enum": ["chest", "back", "legs", "shoulders", "arms", "core"]
+          "enum": [
+            "chest",
+            "incline_chest",
+            "tricep_rope",
+            "back",
+            "seated_row",
+            "legs",
+            "leg_press",
+            "rdl",
+            "shoulders",
+            "lateral_raise",
+            "arms",
+            "core"
+          ]
         },
         "customImageUrl": {
           "type": "string",
