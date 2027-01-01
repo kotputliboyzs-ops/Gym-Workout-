@@ -1,0 +1,198 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidWeekKey(weekKey) {
+      return weekKey is string && weekKey.size() == 8 && weekKey.matches('^\\d{4}-W\\d{2}$');
+    }
+
+    function isValidDateStr(dateStr) {
+      return dateStr is string && dateStr.size() == 10 && dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidImageUrl(url) {
+      return url is string && url.size() <= 500 && (url.size() == 0 || url.matches('^https://.*'));
+    }
+
+    function isValidDay(day) {
+      return day in ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    }
+
+    function isValidImageKey(key) {
+      return key in ['chest', 'back', 'legs', 'shoulders', 'arms', 'core'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'planSeeded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'planSeeded', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.planSeeded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExercise(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'dayOfWeek', 'muscleGroup', 'sets', 'reps',
+          'rest', 'notes', 'imageKey', 'customImageUrl', 'sortOrder',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'dayOfWeek', 'muscleGroup', 'sets', 'reps',
+          'rest', 'notes', 'imageKey', 'customImageUrl', 'sortOrder',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.dayOfWeek is string && isValidDay(data.dayOfWeek)
+        && data.muscleGroup is string && data.muscleGroup.size() >= 1 && data.muscleGroup.size() <= 40
+        && data.sets is string && data.sets.size() >= 1 && data.sets.size() <= 20
+        && data.reps is string && data.reps.size() >= 1 && data.reps.size() <= 30
+        && data.rest is string && data.rest.size() <= 30
+        && data.notes is string && data.notes.size() <= 240
+        && data.imageKey is string && isValidImageKey(data.imageKey)
+        && isValidImageUrl(data.customImageUrl)
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompletedIds(list) {
+      return list is list
+        && list.size() <= 100
+        && (list.size() == 0 || (list[0] is string && list[0].size() >= 1 && list[0].size() <= 128));
+    }
+
+    function isValidWeeklyLog(data, userId, weekKey) {
+      return data.keys().hasAll([
+          'ownerId', 'weekKey', 'weekStart', 'weekEnd',
+          'completedIds', 'totalPlanned', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'weekKey', 'weekStart', 'weekEnd',
+          'completedIds', 'totalPlanned', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.weekKey is string && isValidWeekKey(data.weekKey) && data.weekKey == weekKey
+        && isValidDateStr(data.weekStart)
+        && isValidDateStr(data.weekEnd)
+        && isValidCompletedIds(data.completedIds)
+        && data.totalPlanned is number && data.totalPlanned >= 0 && data.totalPlanned <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // User profile document (strict owner isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'planSeeded', 'updatedAt']);
+
+      allow delete: if false;
+
+      // User's weekly exercise plan
+      match /exercises/{exerciseId} {
+        allow get: if isValidId(userId) && isValidId(exerciseId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(exerciseId)
+          && isValidExercise(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(exerciseId)
+          && isValidExercise(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'dayOfWeek', 'muscleGroup', 'sets', 'reps',
+            'rest', 'notes', 'imageKey', 'customImageUrl', 'sortOrder', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidId(exerciseId) && isOwner(userId);
+      }
+
+      // User's weekly completion logs (auto-refreshes each new ISO week)
+      match /weeks/{weekKey} {
+        allow get: if isValidId(userId) && isValidWeekKey(weekKey) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidWeekKey(weekKey)
+          && isValidWeeklyLog(incoming(), userId, weekKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidWeekKey(weekKey)
+          && isValidWeeklyLog(incoming(), userId, weekKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().weekKey == existing().weekKey
+          && incoming().weekStart == existing().weekStart
+          && incoming().weekEnd == existing().weekEnd
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['completedIds', 'totalPlanned', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+  }
+}

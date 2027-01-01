@@ -1,0 +1,6 @@
+{
+  "name": "IronWeek",
+  "description": "Weekly gym workout tracker with exercise photos, one-tap blue completion ticks, and automatic Monday-to-Sunday weekly refresh.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

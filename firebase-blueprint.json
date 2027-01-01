@@ -1,0 +1,186 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner profile document storing basic gym tracker metadata without sensitive PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "planSeeded": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "planSeeded", "createdAt", "updatedAt"]
+    },
+    "Exercise": {
+      "title": "Exercise",
+      "description": "A single exercise belonging to a specific day of the user's weekly gym split.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "dayOfWeek": {
+          "type": "string",
+          "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+        },
+        "muscleGroup": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "sets": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "reps": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "rest": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "imageKey": {
+          "type": "string",
+          "enum": ["chest", "back", "legs", "shoulders", "arms", "core"]
+        },
+        "customImageUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "dayOfWeek",
+        "muscleGroup",
+        "sets",
+        "reps",
+        "rest",
+        "notes",
+        "imageKey",
+        "customImageUrl",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WeeklyLog": {
+      "title": "WeeklyLog",
+      "description": "Tracks which exercise IDs were completed (ticked blue) during a specific ISO week.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "weekKey": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^\\d{4}-W\\d{2}$"
+        },
+        "weekStart": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "weekEnd": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "completedIds": {
+          "type": "array",
+          "description": "Bounded list (max 100) of completed exercise IDs for this week."
+        },
+        "totalPlanned": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "weekKey",
+        "weekStart",
+        "weekEnd",
+        "completedIds",
+        "totalPlanned",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and seed status flag."
+    },
+    "/users/{userId}/exercises/{exerciseId}": {
+      "schema": { "$ref": "#/entities/Exercise" },
+      "description": "User's weekly gym workout plan exercises keyed by dayOfWeek."
+    },
+    "/users/{userId}/weeks/{weekKey}": {
+      "schema": { "$ref": "#/entities/WeeklyLog" },
+      "description": "Weekly completion logs enabling automatic Monday-to-Sunday refresh and history browsing."
+    }
+  }
+}
